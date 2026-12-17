@@ -101,7 +101,7 @@ export const QuizPage: React.FC<QuizPageProps> = ({ onComplete }) => {
   const progress = ((currentStep) / STEPS.length) * 100;
 
   return (
-    <div className="min-h-screen bg-paper flex flex-col items-center justify-center p-6">
+    <div className="min-h-dvh bg-paper flex flex-col items-center justify-center p-6">
       <div className="w-full max-w-sm">
         {/* Progress */}
         <div className="mb-8">

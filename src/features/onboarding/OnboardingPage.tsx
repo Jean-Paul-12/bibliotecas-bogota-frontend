@@ -55,7 +55,7 @@ export const OnboardingPage: React.FC = () => {
   const goToChat = () => navigate('/chat');
 
   return (
-    <div className="min-h-screen bg-paper flex items-center justify-center p-4">
+    <div className="min-h-dvh bg-paper flex items-center justify-center p-4">
       {/* Intro animada */}
       {step === 'intro' && <IntroAnimation onComplete={handleIntroComplete} />}
 

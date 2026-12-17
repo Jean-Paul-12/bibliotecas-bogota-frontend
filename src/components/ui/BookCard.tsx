@@ -18,6 +18,9 @@ interface BookCardProps {
   onSimilar?: (libro: LibroResultado) => void;
 }
 
+/** El giro dura 0.45 s: la cara cambia de visibilidad a la mitad (0.225 s). */
+const FACE_VISIBILITY_TRANSITION = 'visibility 0s linear 0.225s';
+
 export const BookCard: React.FC<BookCardProps> = ({
   libro,
   posicion,
@@ -69,7 +72,12 @@ export const BookCard: React.FC<BookCardProps> = ({
           style={{
             backfaceVisibility: 'hidden',
             WebkitBackfaceVisibility: 'hidden',
+            transform: 'rotateY(0deg) translateZ(0)',
             pointerEvents: flipped ? 'none' : 'auto',
+            // Safari iOS ignora backface-visibility con hijos posicionados:
+            // se oculta explícitamente a mitad del giro (evita texto espejado).
+            visibility: flipped ? 'hidden' : 'visible',
+            transition: FACE_VISIBILITY_TRANSITION,
           }}
         >
           <BookCover titulo={libro.titulo} autor={libro.autor} color={color} />
@@ -100,9 +108,11 @@ export const BookCard: React.FC<BookCardProps> = ({
           style={{
             backfaceVisibility: 'hidden',
             WebkitBackfaceVisibility: 'hidden',
-            transform: 'rotateY(180deg)',
+            transform: 'rotateY(180deg) translateZ(0)',
             backgroundColor: `color-mix(in srgb, ${color} 8%, rgb(var(--paper)))`,
             pointerEvents: flipped ? 'auto' : 'none',
+            visibility: flipped ? 'visible' : 'hidden',
+            transition: FACE_VISIBILITY_TRANSITION,
           }}
         >
           <div className="h-1 w-full flex-shrink-0" style={{ backgroundColor: color }} />

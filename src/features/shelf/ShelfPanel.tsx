@@ -86,7 +86,7 @@ export const ShelfPanel: React.FC<ShelfPanelProps> = ({ onClose }) => {
       exit={{ x: '100%' }}
       transition={{ type: 'spring', stiffness: 300, damping: 30 }}
       className={cn(
-        'fixed right-0 top-0 h-dvh w-[92vw] max-w-md bg-paper border-l border-ink-light/20',
+        'fixed inset-y-0 right-0 w-[92vw] max-w-md bg-paper border-l border-ink-light/20',
         'z-30 flex flex-col overflow-hidden shadow-xl',
       )}
     >

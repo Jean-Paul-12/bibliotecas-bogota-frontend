@@ -75,6 +75,13 @@ export const ChatPage: React.FC = () => {
   const { isSupported: voiceSupported, isListening, transcript, startListening, stopListening } =
     useVoiceInput();
 
+  // El chat gestiona su propio scroll: bloquea el scroll del documento (evita
+  // que el navegador móvil desplace la página y deje un hueco bajo el input).
+  useEffect(() => {
+    document.documentElement.classList.add('chat-locked');
+    return () => document.documentElement.classList.remove('chat-locked');
+  }, []);
+
   // Sincronizar transcript de voz con el input
   useEffect(() => {
     if (transcript) setInputValue(transcript);
@@ -261,7 +268,8 @@ export const ChatPage: React.FC = () => {
   const chips = getContextChips(lastPayload);
 
   return (
-    <div className="flex h-dvh bg-paper overflow-hidden">
+    // fixed inset-0: ocupa exactamente la zona visible (iOS/Android) sin depender de 100vh/dvh
+    <div className="fixed inset-0 flex bg-paper overflow-hidden pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
       {/* ── Sidebar de conversaciones ──────────────────────────────────── */}
       <AnimatePresence>
         {sidebarOpen && (
@@ -275,7 +283,7 @@ export const ChatPage: React.FC = () => {
             />
             <motion.aside
               className={cn(
-                'fixed left-0 top-0 h-dvh w-[85vw] max-w-xs bg-paper border-r border-ink-light/20',
+                'fixed inset-y-0 left-0 w-[85vw] max-w-xs bg-paper border-r border-ink-light/20',
                 'z-30 flex flex-col overflow-hidden shadow-xl md:shadow-none',
                 'md:relative md:z-auto md:h-full md:w-72 md:max-w-none',
               )}
