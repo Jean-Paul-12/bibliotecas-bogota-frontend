@@ -179,8 +179,9 @@ const ShelfCard: React.FC<{ item: ShelfItem }> = ({ item }) => {
   return (
     <div
       className={cn(
-        'border border-ink-light/20 rounded-xl p-3 bg-white/60',
-        inactive && 'opacity-60',
+        // Fondo basado en el tema (no blanco fijo): se ve bien en modo claro y oscuro
+        'border border-ink-light/25 rounded-xl p-3 bg-paper-dark/60 shadow-sm',
+        inactive && 'opacity-70',
       )}
     >
       <div className="flex items-start gap-2">
@@ -191,9 +192,9 @@ const ShelfCard: React.FC<{ item: ShelfItem }> = ({ item }) => {
           )}
         />
         <div className="flex-1 min-w-0">
-          <p className="text-sm font-display font-medium text-ink leading-tight">{item.titulo}</p>
-          {item.autor && <p className="text-xs text-ink-muted italic mt-0.5">{item.autor}</p>}
-          <p className="text-xs text-ink-muted mt-0.5">{item.sede_nombre}</p>
+          <p className="text-sm font-display font-semibold text-ink leading-tight">{item.titulo}</p>
+          {item.autor && <p className="text-xs text-ink-soft italic mt-0.5">{item.autor}</p>}
+          <p className="text-xs text-ink-muted mt-0.5">📍 {item.sede_nombre}</p>
         </div>
         <span
           className={cn(
@@ -208,7 +209,7 @@ const ShelfCard: React.FC<{ item: ShelfItem }> = ({ item }) => {
       </div>
 
       {/* Línea de tiempo */}
-      <ul className="mt-2.5 ml-3 space-y-0.5 text-2xs font-mono text-ink-muted">
+      <ul className="mt-2.5 ml-3 space-y-0.5 text-2xs font-mono text-ink-soft">
         {item.fecha_reserva && <li>Reservado el {formatDate(item.fecha_reserva)}</li>}
         {item.status === 'reservada' && item.fecha_limite && (
           <li className="text-ink">Recoger antes del {formatDate(item.fecha_limite)}</li>
@@ -233,7 +234,7 @@ const ShelfCard: React.FC<{ item: ShelfItem }> = ({ item }) => {
             <button
               onClick={() => mutation.mutate('recoger')}
               disabled={mutation.isPending}
-              className="flex-1 py-1.5 text-xs font-medium rounded-lg bg-verde text-paper hover:bg-verde-dark disabled:opacity-50 transition-colors"
+              className="flex-1 py-1.5 text-xs font-medium rounded-lg bg-verde text-white hover:bg-verde-dark disabled:opacity-50 transition-colors"
             >
               Simular recogida
             </button>
@@ -259,7 +260,7 @@ const ShelfCard: React.FC<{ item: ShelfItem }> = ({ item }) => {
           <button
             onClick={() => mutation.mutate('devolver')}
             disabled={mutation.isPending}
-            className="w-full py-1.5 text-xs font-medium rounded-lg bg-terracota text-paper hover:bg-terracota-dark disabled:opacity-50 transition-colors"
+            className="w-full py-1.5 text-xs font-medium rounded-lg bg-terracota text-white hover:bg-terracota-dark disabled:opacity-50 transition-colors"
           >
             Simular devolución
           </button>

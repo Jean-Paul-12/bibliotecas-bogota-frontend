@@ -6,11 +6,13 @@
  * no por decisiones del LLM.
  */
 
-import React from 'react';
-import { motion } from 'framer-motion';
-import { useQuery } from '@tanstack/react-query';
-import { getPassport } from '@/lib/api';
+import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { AnimatePresence, motion } from 'framer-motion';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { getPassport, markBadgesSeen } from '@/lib/api';
 import { BadgeItem, PassportResponse } from '@/lib/types';
+import { useSessionStore } from '@/store/sessionStore';
 import { cn } from '@/lib/utils';
 
 interface PassportPanelProps {
@@ -30,6 +32,32 @@ export const PassportPanel: React.FC<PassportPanelProps> = ({ onClose }) => {
     queryKey: ['passport'],
     queryFn: getPassport,
   });
+
+  const queryClient = useQueryClient();
+  const nombre = useSessionStore((s) => s.nombre);
+
+  // Felicitación: al abrir el pasaporte, si hay insignias nuevas se muestra una ventana emergente.
+  const [celebrate, setCelebrate] = useState<BadgeItem[] | null>(null);
+  const shownIds = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    if (!passport) return;
+    const nuevas = passport.badges.filter((b) => b.nueva && !shownIds.current.has(b.badge_id));
+    if (nuevas.length > 0) {
+      nuevas.forEach((b) => shownIds.current.add(b.badge_id));
+      setCelebrate((prev) => [...(prev ?? []), ...nuevas]);
+    }
+  }, [passport]);
+
+  /** Cierra la felicitación y apaga la notificación del icono. */
+  const dismissCelebration = async () => {
+    setCelebrate(null);
+    try {
+      await markBadgesSeen();
+    } finally {
+      queryClient.invalidateQueries({ queryKey: ['passport'] });
+    }
+  };
 
   const obtained = passport?.badges.filter((b) => b.obtenida_at) ?? [];
   const pending = passport?.badges.filter((b) => !b.obtenida_at) ?? [];
@@ -126,7 +154,92 @@ export const PassportPanel: React.FC<PassportPanelProps> = ({ onClose }) => {
           </>
         )}
       </div>
+
+      {/* Portal en <body>: el panel usa transform y rompería el `fixed` del diálogo */}
+      {createPortal(
+        <AnimatePresence>
+          {celebrate && celebrate.length > 0 && (
+            <BadgeUnlockedDialog badges={celebrate} nombre={nombre} onClose={dismissCelebration} />
+          )}
+        </AnimatePresence>,
+        document.body,
+      )}
     </motion.aside>
+  );
+};
+
+/** Ventana emergente que felicita al usuario por las insignias desbloqueadas. */
+const BadgeUnlockedDialog: React.FC<{
+  badges: BadgeItem[];
+  nombre: string | null;
+  onClose: () => void;
+}> = ({ badges, nombre, onClose }) => {
+  const plural = badges.length > 1;
+  return (
+    <motion.div
+      className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-ink/50"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      onClick={onClose}
+    >
+      <motion.div
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="badge-unlocked-title"
+        className="w-full max-w-sm max-h-[85dvh] overflow-y-auto bg-paper border border-terracota/30 rounded-2xl shadow-2xl p-6 text-center"
+        initial={{ opacity: 0, y: 16, scale: 0.9 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        exit={{ opacity: 0, y: 16, scale: 0.9 }}
+        transition={{ type: 'spring', stiffness: 300, damping: 24 }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <motion.div
+          className="text-5xl"
+          initial={{ rotate: -15, scale: 0.4 }}
+          animate={{ rotate: 0, scale: 1 }}
+          transition={{ type: 'spring', stiffness: 260, damping: 12, delay: 0.1 }}
+          aria-hidden
+        >
+          🎉
+        </motion.div>
+        <h3 id="badge-unlocked-title" className="font-display text-xl text-ink font-semibold mt-3">
+          ¡Felicitaciones{nombre ? `, ${nombre}` : ''}!
+        </h3>
+        <p className="text-sm text-ink-muted mt-1">
+          {plural ? 'Desbloqueaste nuevos logros en tu Pasaporte Lector:' : 'Desbloqueaste un nuevo logro en tu Pasaporte Lector:'}
+        </p>
+
+        <div className="mt-4 space-y-2 text-left">
+          {badges.map((b, i) => (
+            <motion.div
+              key={b.badge_id}
+              initial={{ opacity: 0, x: -12 }}
+              animate={{ opacity: 1, x: 0 }}
+              transition={{ delay: 0.2 + i * 0.12 }}
+              className="flex items-center gap-3 p-3 rounded-xl bg-terracota/10 border border-terracota/25"
+            >
+              <div className="w-11 h-11 flex items-center justify-center rounded-full bg-terracota/20 text-2xl flex-shrink-0">
+                {BADGE_ICONS[b.icono] ?? '🏅'}
+              </div>
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-ink">{b.nombre}</p>
+                <p className="text-xs text-ink-muted leading-snug">{b.descripcion}</p>
+              </div>
+            </motion.div>
+          ))}
+        </div>
+
+        <button
+          type="button"
+          autoFocus
+          onClick={onClose}
+          className="mt-5 w-full py-2.5 text-sm font-medium rounded-lg bg-terracota text-white hover:bg-terracota-dark transition-colors"
+        >
+          ¡Genial!
+        </button>
+      </motion.div>
+    </motion.div>
   );
 };
 
@@ -155,7 +268,14 @@ const BadgeCard: React.FC<{ badge: BadgeItem; earned: boolean; index?: number }>
       {earned ? (BADGE_ICONS[badge.icono] ?? '🏅') : '·'}
     </div>
     <div className="min-w-0">
-      <p className="text-sm font-medium text-ink truncate">{badge.nombre}</p>
+      <p className="text-sm font-medium text-ink truncate">
+        {badge.nombre}
+        {badge.nueva && (
+          <span className="ml-2 align-middle text-2xs font-mono uppercase tracking-wider px-1.5 py-0.5 rounded bg-terracota text-white">
+            Nueva
+          </span>
+        )}
+      </p>
       <p className="text-xs text-ink-muted leading-relaxed line-clamp-2">{badge.descripcion}</p>
     </div>
     {earned && (

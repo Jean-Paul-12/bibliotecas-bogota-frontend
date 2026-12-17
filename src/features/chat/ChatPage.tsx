@@ -15,13 +15,16 @@
 
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { MessageRenderer } from './MessageRenderer';
 import { useVoiceInput } from './useVoiceInput';
 import { ShelfPanel } from '@/features/shelf/ShelfPanel';
 import { PassportPanel } from '@/features/passport/PassportPanel';
+import { QuizPage } from '@/features/quiz/QuizPage';
 import {
+  completeQuiz,
+  getPassport,
   sendMessage,
   listConversations,
   getConversationMessages,
@@ -31,7 +34,7 @@ import {
 } from '@/lib/api';
 import { recordsToChatMessages } from './conversationHistory';
 import { useSessionStore } from '@/store/sessionStore';
-import { AgentResponse, ChatMessage, ConversationSummary } from '@/lib/types';
+import { AgentResponse, ChatMessage, ConversationSummary, PassportResponse } from '@/lib/types';
 import { generateId, cn } from '@/lib/utils';
 import { ThinkingBook } from '@/components/ui/ThinkingBook';
 import { useTheme } from '@/hooks/useTheme';
@@ -100,7 +103,19 @@ export const ChatPage: React.FC = () => {
 
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const location = useLocation();
   const clearSession = useSessionStore((s) => s.clearSession);
+
+  // Pasaporte: se consulta siempre para mostrar el punto de notificación en el icono
+  const { data: passport } = useQuery<PassportResponse>({
+    queryKey: ['passport'],
+    queryFn: getPassport,
+    refetchInterval: 60_000,
+    refetchOnWindowFocus: true,
+  });
+  const hasNewBadges = passport?.badges.some((b) => b.nueva) ?? false;
+
+  const [quizOpen, setQuizOpen] = useState(false);
 
   /** Cierra la sesión local y vuelve a la pantalla de ingreso por correo */
   const handleLogout = () => {
@@ -204,6 +219,8 @@ export const ChatPage: React.FC = () => {
       stopThinking();
       setActiveConversation(response.conversation_id);
       queryClient.invalidateQueries({ queryKey: ['conversations'] });
+      // El backend puede haber otorgado una insignia en este turno
+      queryClient.invalidateQueries({ queryKey: ['passport'] });
       setMessages((prev) => [
         ...prev,
         {
@@ -256,6 +273,29 @@ export const ChatPage: React.FC = () => {
     },
     [sendMutation],
   );
+
+  /** Test «¿Qué leo hoy?» completado: otorga la insignia y envía la consulta al agente. */
+  const handleQuizComplete = useCallback(
+    (message: string) => {
+      setQuizOpen(false);
+      setSidebarOpen(false);
+      completeQuiz()
+        .catch(() => undefined)
+        .finally(() => queryClient.invalidateQueries({ queryKey: ['passport'] }));
+      handleSend(message);
+    },
+    [handleSend, queryClient],
+  );
+
+  // Ruta /quiz: el test navega a /chat con el mensaje inicial en el estado del router
+  const initialMessageSent = useRef(false);
+  useEffect(() => {
+    const initial = (location.state as { initialMessage?: string } | null)?.initialMessage;
+    if (!initial || initialMessageSent.current) return;
+    initialMessageSent.current = true;
+    navigate('/chat', { replace: true, state: null });
+    handleQuizComplete(initial);
+  }, [location.state, navigate, handleQuizComplete]);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && !e.shiftKey) {
@@ -369,6 +409,16 @@ export const ChatPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => {
+                    setSidebarOpen(false);
+                    setQuizOpen(true);
+                  }}
+                  className="w-full text-xs text-ink-soft hover:text-terracota font-medium"
+                >
+                  ✨ Test: ¿Qué leo hoy?
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
                     exitSelectionMode();
                     restoredConversationRef.current = null;
                     setMessages([]);
@@ -457,7 +507,8 @@ export const ChatPage: React.FC = () => {
               }
             />
             <HeaderIconButton
-              label="Pasaporte Lector"
+              label={hasNewBadges ? 'Pasaporte Lector — ¡tienes un logro nuevo!' : 'Pasaporte Lector'}
+              dot={hasNewBadges}
               active={rightPanel === 'passport'}
               onClick={() => setRightPanel((p) => (p === 'passport' ? null : 'passport'))}
               icon={
@@ -500,7 +551,11 @@ export const ChatPage: React.FC = () => {
           )}
 
           {!loadingHistory && messages.length === 0 && !historyError && (
-            <WelcomeMessage nombre={nombre} onChipClick={handleSend} />
+            <WelcomeMessage
+              nombre={nombre}
+              onChipClick={handleSend}
+              onStartQuiz={() => setQuizOpen(true)}
+            />
           )}
 
           {messages.map((msg) => (
@@ -642,6 +697,30 @@ export const ChatPage: React.FC = () => {
         )}
         {rightPanel === 'passport' && (
           <PassportPanel onClose={() => setRightPanel(null)} />
+        )}
+      </AnimatePresence>
+
+      {/* ── Test lector «¿Qué leo hoy?» ────────────────────────────────── */}
+      <AnimatePresence>
+        {quizOpen && (
+          <motion.div
+            className="fixed inset-0 z-40 bg-paper overflow-y-auto"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+          >
+            <button
+              type="button"
+              onClick={() => setQuizOpen(false)}
+              className="absolute top-3 right-3 z-10 w-9 h-9 flex items-center justify-center rounded-lg text-ink-muted hover:text-ink hover:bg-paper-dark transition-colors"
+              aria-label="Cerrar test"
+            >
+              <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+                <path d="M11 3L3 11M3 3l8 8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+              </svg>
+            </button>
+            <QuizPage onComplete={handleQuizComplete} />
+          </motion.div>
         )}
       </AnimatePresence>
 
@@ -872,27 +951,36 @@ const HeaderIconButton: React.FC<{
   active: boolean;
   onClick: () => void;
   icon: React.ReactNode;
-}> = ({ label, active, onClick, icon }) => (
+  /** Muestra un punto de notificación sobre el icono. */
+  dot?: boolean;
+}> = ({ label, active, onClick, icon, dot = false }) => (
   <button
     onClick={onClick}
     title={label}
     aria-label={label}
     aria-pressed={active}
     className={cn(
-      'w-9 h-9 flex items-center justify-center rounded-lg transition-colors',
+      'relative w-9 h-9 flex items-center justify-center rounded-lg transition-colors',
       active
         ? 'bg-terracota/15 text-terracota'
         : 'text-ink-muted hover:text-ink hover:bg-paper-dark',
     )}
   >
     {icon}
+    {dot && (
+      <span className="absolute top-1 right-1 flex h-2.5 w-2.5" aria-hidden>
+        <span className="absolute inline-flex h-full w-full rounded-full bg-terracota opacity-70 animate-ping" />
+        <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-terracota border border-paper" />
+      </span>
+    )}
   </button>
 );
 
 const WelcomeMessage: React.FC<{
   nombre: string | null;
   onChipClick: (text: string) => void;
-}> = ({ nombre, onChipClick }) => {
+  onStartQuiz: () => void;
+}> = ({ nombre, onChipClick, onStartQuiz }) => {
   const ejemplos = [
     '¿Tienen algo de García Márquez?',
     'Una novela corta sobre el mar',
@@ -936,6 +1024,13 @@ const WelcomeMessage: React.FC<{
             </button>
           ))}
         </div>
+        <button
+          type="button"
+          onClick={onStartQuiz}
+          className="text-sm px-4 py-2 rounded-full bg-terracota/10 text-terracota border border-terracota/30 hover:bg-terracota/20 transition-colors font-medium"
+        >
+          ✨ ¿No sabes qué leer? Haz el test
+        </button>
       </div>
     </div>
   );

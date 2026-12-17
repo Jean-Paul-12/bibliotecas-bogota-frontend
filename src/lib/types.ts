@@ -211,6 +211,8 @@ export interface BadgeItem {
   descripcion: string;
   icono: string;
   obtenida_at: string | null;
+  /** Obtenida y el usuario aún no vio la felicitación. */
+  nueva: boolean;
 }
 
 export interface PassportResponse {

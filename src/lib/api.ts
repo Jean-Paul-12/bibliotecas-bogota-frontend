@@ -144,6 +144,17 @@ export async function getPassport(): Promise<PassportResponse> {
   return response.data;
 }
 
+/** Marca las insignias nuevas como vistas (apaga la notificación del icono). */
+export async function markBadgesSeen(): Promise<void> {
+  await apiClient.post('/me/passport/vistas');
+}
+
+/** Registra que el usuario completó el test «¿Qué leo hoy?» (otorga la insignia). */
+export async function completeQuiz(): Promise<{ nueva: boolean }> {
+  const response = await apiClient.post<{ nueva: boolean }>('/me/quiz/completado');
+  return response.data;
+}
+
 export async function deleteMe(): Promise<void> {
   await apiClient.delete('/me');
 }
