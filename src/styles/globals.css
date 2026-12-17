@@ -1,0 +1,224 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ── Tokens de color (R G B para soportar opacidad Tailwind) ─────────────────── */
+@layer base {
+  :root {
+    /* Tipografía */
+    --font-display: 'Fraunces', Georgia, serif;
+    --font-sans:    'Plus Jakarta Sans', system-ui, sans-serif;
+    --font-mono:    'JetBrains Mono', Consolas, monospace;
+
+    /* Paleta luz */
+    --paper:        243 238 228;   /* #F3EEE4 */
+    --paper-d:      232 224 208;   /* #E8E0D0 */
+    --ink:          28  26  23;    /* #1C1A17 */
+    --ink-soft:     61  58  53;    /* #3D3A35 */
+    --ink-muted:    107 101 96;    /* #6B6560 */
+    --ink-light:    154 148 144;   /* #9A9490 */
+    --terracota:    181 86  47;    /* #B5562F */
+    --terracota-l:  201 117 80;    /* #C97550 */
+    --terracota-d:  140 63  31;    /* #8C3F1F */
+    --verde:        58  107 76;    /* #3A6B4C */
+    --verde-l:      90  139 108;   /* #5A8B6C */
+    --verde-d:      42  80  56;    /* #2A5038 */
+  }
+
+  /* ── Modo oscuro ───────────────────────────────────────────────────────────── */
+  .dark {
+    --paper:        26  25  23;    /* #1A1917 */
+    --paper-d:      20  19  18;    /* #141312 */
+    --ink:          232 228 220;   /* #E8E4DC */
+    --ink-soft:     196 191 181;   /* #C4BFB5 */
+    --ink-muted:    138 133 128;   /* #8A8580 */
+    --ink-light:    90  85  80;    /* #5A5550 */
+    --terracota:    201 104 64;    /* #C96840 */
+    --terracota-l:  215 130 90;    /* #D7825A */
+    --terracota-d:  160 72  40;    /* #A04828 */
+    --verde:        77  143 100;   /* #4D8F64 */
+    --verde-l:      100 170 128;   /* #64AA80 */
+    --verde-d:      55  110 75;    /* #376E4B */
+  }
+
+  html {
+    @apply bg-paper text-ink antialiased;
+    font-family: var(--font-sans);
+    font-feature-settings: "kern" 1, "liga" 1;
+    -webkit-font-smoothing: antialiased;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    @apply min-h-screen bg-paper;
+    /* Textura de papel + sutil patrón diagonal de biblioteca */
+    background-image:
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='100' height='100'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.025'/%3E%3C/svg%3E"),
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40'%3E%3Cline x1='0' y1='40' x2='40' y2='0' stroke='%231C1A17' stroke-width='0.3' opacity='0.035'/%3E%3C/svg%3E");
+  }
+
+  h1, h2, h3 {
+    font-family: var(--font-display);
+  }
+
+  /* Leaflet */
+  .leaflet-container {
+    @apply rounded-lg;
+    font-family: var(--font-sans) !important;
+  }
+
+  .leaflet-popup-content-wrapper {
+    @apply bg-paper text-ink rounded-lg;
+    border: 1px solid rgb(var(--ink-light) / 0.3);
+  }
+
+  .leaflet-popup-tip {
+    background-color: rgb(var(--paper)) !important;
+  }
+
+  /* Scrollbar */
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { @apply bg-paper-dark; }
+  ::-webkit-scrollbar-thumb { @apply bg-ink-light rounded-full; }
+  ::-webkit-scrollbar-thumb:hover { @apply bg-ink-muted; }
+
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-terracota;
+  }
+}
+
+/* ── Componentes ─────────────────────────────────────────────────────────────── */
+@layer components {
+  .agent-text {
+    @apply text-[0.9375rem] sm:text-base leading-[1.7] text-ink-soft;
+    letter-spacing: 0.01em;
+  }
+
+  .agent-text p {
+    @apply m-0;
+  }
+
+  .agent-text p + p {
+    margin-top: 0.75rem;
+  }
+
+  .agent-text strong {
+    @apply font-semibold text-ink;
+  }
+
+  .agent-text em {
+    @apply italic text-ink-muted;
+  }
+
+  /* Ficha de catálogo */
+  .book-card {
+    @apply relative bg-paper border border-ink-light/20 rounded-lg shadow-card
+           transition-all duration-200 hover:shadow-card-hover overflow-hidden;
+  }
+
+  /* Sello de estado */
+  .status-stamp {
+    @apply inline-flex items-center gap-1 text-2xs font-mono uppercase tracking-wider
+           px-2 py-0.5 rounded-sm border;
+  }
+  .status-stamp.disponible { @apply bg-verde/10 text-verde border-verde/30; }
+  .status-stamp.prestado   { @apply bg-terracota/10 text-terracota border-terracota/30; }
+
+  /* Burbujas del chat */
+  .chat-bubble-user {
+    @apply ml-auto max-w-[80%] bg-ink text-paper px-4 py-2.5 rounded-2xl rounded-br-sm
+           text-sm leading-relaxed;
+  }
+
+  .reglamento-dialog {
+    position: fixed;
+    inset: 0;
+    z-index: 10000;
+    width: min(calc(100% - 2rem), 32rem);
+    max-height: min(85vh, 640px);
+    height: fit-content;
+    margin: auto;
+    padding: 0;
+    border: none;
+    background: transparent;
+  }
+
+  .reglamento-dialog:not([open]) {
+    display: none;
+  }
+
+  .reglamento-dialog[open] {
+    display: flex;
+    flex-direction: column;
+    border-radius: 1rem;
+    border: 1px solid rgb(var(--ink-light) / 0.2);
+    background-color: rgb(var(--paper));
+    color: rgb(var(--ink));
+    box-shadow: 0 25px 50px -12px rgb(0 0 0 / 0.25);
+  }
+
+  .reglamento-dialog::backdrop {
+    background: rgb(0 0 0 / 0.55);
+  }
+
+  .reglamento-dialog:focus {
+    outline: none;
+  }
+
+  .chat-bubble-agent {
+    @apply mr-auto border border-ink-light/20 px-5 py-4 sm:px-6 sm:py-4
+           rounded-2xl rounded-bl-sm shadow-sm;
+    font-family: var(--font-sans);
+    background-color: rgb(var(--paper-d));
+  }
+
+  /* Dark mode chat bubble */
+  .dark .chat-bubble-agent {
+    background-color: rgb(var(--paper-d));
+    border-color: rgb(var(--ink-light) / 0.15);
+  }
+
+  /* Typing indicator */
+  .typing-dot {
+    @apply w-2 h-2 bg-ink-muted rounded-full;
+    animation: typingBounce 1.4s infinite ease-in-out;
+  }
+  .typing-dot:nth-child(2) { animation-delay: 0.2s; }
+  .typing-dot:nth-child(3) { animation-delay: 0.4s; }
+
+  /* Input del chat */
+  .chat-input-wrapper {
+    @apply flex items-end gap-2 bg-paper border border-ink-light/30 rounded-xl px-3 py-2
+           focus-within:border-terracota/50 transition-colors;
+  }
+
+  .dark .chat-input-wrapper {
+    @apply bg-paper-dark;
+  }
+}
+
+/* ── Animaciones ─────────────────────────────────────────────────────────────── */
+@layer utilities {
+  @keyframes typingBounce {
+    0%, 80%, 100% { transform: scale(0.8); opacity: 0.5; }
+    40%            { transform: scale(1); opacity: 1; }
+  }
+
+  @keyframes fadeInUp {
+    from { opacity: 0; transform: translateY(12px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  .animate-fade-in-up {
+    animation: fadeInUp 0.3s ease-out forwards;
+  }
+
+  /* Accesibilidad */
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
