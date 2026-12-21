@@ -3,7 +3,8 @@
  *
  * Renderiza componentes especializados según el `intent` del AgentResponse:
  * - buscar_libro: lista numerada de BookCards con flip
- * - disponibilidad: tabla de sedes con sellos de estado
+ * - disponibilidad: sedes con sellos de estado; las disponibles son botones
+ *   que envían la elección de sede al agente (sin escribirla)
  * - reglamento: cita con sección fuente
  * - reserva: tarjeta con botones Confirmar/Cancelar (HITL)
  * - sede_cercana: mensaje con distancia + mapa
@@ -28,8 +29,14 @@ interface MessageRendererProps {
   payload: AgentResponse;
   /** Callback para cuando el usuario hace clic en una acción de BookCard */
   onQuickAction?: (message: string) => void;
+  /** True mientras el agente responde: desactiva los botones de acción rápida. */
+  actionsDisabled?: boolean;
   userLocation?: { lat: number; lng: number } | null;
   onLocationShared?: (loc: { lat: number; lng: number }) => void;
+  /** Conversación activa, para guardar el mensaje de confirmación de la reserva. */
+  conversationId?: string | null;
+  /** El agente deja en el chat la confirmación, el reglamento y la fecha de devolución. */
+  onReservationConfirmed?: (mensaje: string) => void;
 }
 
 /**
@@ -38,8 +45,11 @@ interface MessageRendererProps {
 export const MessageRenderer: React.FC<MessageRendererProps> = ({
   payload,
   onQuickAction,
+  actionsDisabled = false,
   userLocation,
   onLocationShared,
+  conversationId,
+  onReservationConfirmed,
 }) => {
   const sedesForCards = payload.sedes_mapa.filter((s) => s.nombre);
   const showSedesCards = sedesForCards.length > 0;
@@ -102,6 +112,12 @@ export const MessageRenderer: React.FC<MessageRendererProps> = ({
             payload.libros[0]?.titulo ??
             (payload.libro_id ? `Libro #${payload.libro_id}` : '')
           }
+          disabled={actionsDisabled}
+          onSelectSede={
+            onQuickAction
+              ? (sede) => onQuickAction(mensajeElegirSede(payload, sede))
+              : undefined
+          }
         />
       )}
 
@@ -121,7 +137,11 @@ export const MessageRenderer: React.FC<MessageRendererProps> = ({
 
       {/* Tarjeta de reserva pendiente (HITL) */}
       {payload.accion_pendiente && (
-        <ReservationCard accion={payload.accion_pendiente} />
+        <ReservationCard
+          accion={payload.accion_pendiente}
+          conversationId={conversationId}
+          onConfirmed={onReservationConfirmed}
+        />
       )}
 
       {/* Recomendaciones */}
@@ -221,50 +241,135 @@ const InlineFormatted: React.FC<{ line: string }> = ({ line }) => {
   );
 };
 
-/** Tabla de disponibilidad por sede */
+/**
+ * Mensaje que se envía al agente al tocar una sede disponible.
+ * Incluye el título cuando se conoce, para que la reserva no dependa solo del libro en foco.
+ */
+function mensajeElegirSede(payload: AgentResponse, sede: string): string {
+  const titulo = payload.libros[0]?.titulo?.trim();
+  return titulo ? `Quiero reservar ${titulo} en ${sede}` : `Quiero reservar en ${sede}`;
+}
+
+/** Disponibilidad por sede. Las sedes con ejemplar libre son botones de selección. */
 const DisponibilidadTable: React.FC<{
   resultados: AgentResponse['resultados'];
   libroTitulo: string;
-}> = ({ resultados, libroTitulo }) => (
-  <div className="border border-ink-light/20 rounded-xl overflow-hidden">
-    <div className="bg-paper-dark px-3 py-2 border-b border-ink-light/10">
-      <p className="text-xs font-mono text-ink-muted uppercase tracking-wider">
-        Disponibilidad {libroTitulo && `· ${libroTitulo}`}
-      </p>
-    </div>
-    <div className="divide-y divide-ink-light/10">
-      {resultados.map((item, i) => (
-        <div key={i} className="flex items-center justify-between px-3 py-2.5">
-          <span className="text-sm text-ink">{item.sede}</span>
-          <div className="flex items-center gap-2">
-            <span className={cn('status-stamp', item.estado)}>
-              {item.estado === 'disponible' ? '✓ Disponible' : '× Prestado'}
-            </span>
-            {item.estado === 'prestado' && item.fecha_devolucion && (
-              <span className="text-2xs text-ink-muted font-mono">
-                Vuelve {formatDate(item.fecha_devolucion)}
+  disabled?: boolean;
+  onSelectSede?: (sede: string) => void;
+}> = ({ resultados, libroTitulo, disabled = false, onSelectSede }) => {
+  const hayDisponibles = resultados.some((item) => item.estado === 'disponible');
+
+  return (
+    <div className="border border-ink-light/20 rounded-xl overflow-hidden">
+      <div className="bg-paper-dark px-3 py-2 border-b border-ink-light/10">
+        <p className="text-xs font-mono text-ink-muted uppercase tracking-wider">
+          Disponibilidad {libroTitulo && `· ${libroTitulo}`}
+        </p>
+        {hayDisponibles && onSelectSede && (
+          <p className="text-2xs text-ink-muted mt-1">
+            Toca una sede disponible para elegirla. No hace falta escribirla.
+          </p>
+        )}
+      </div>
+      <div className="divide-y divide-ink-light/10">
+        {resultados.map((item, i) => {
+          const disponible = item.estado === 'disponible';
+          const contenido = (
+            <>
+              <span className="text-sm text-ink text-left">{item.sede}</span>
+              <span className="flex items-center gap-2 flex-shrink-0">
+                <span className={cn('status-stamp', item.estado)}>
+                  {disponible ? '✓ Disponible' : '× Prestado'}
+                </span>
+                {!disponible && item.fecha_devolucion && (
+                  <span className="text-2xs text-ink-muted font-mono">
+                    Vuelve {formatDate(item.fecha_devolucion)}
+                  </span>
+                )}
+                {disponible && onSelectSede && (
+                  <span className="text-2xs font-medium text-terracota" aria-hidden>
+                    Elegir
+                  </span>
+                )}
               </span>
-            )}
-          </div>
-        </div>
-      ))}
+            </>
+          );
+
+          if (disponible && onSelectSede) {
+            return (
+              <button
+                key={item.sede_id ?? i}
+                type="button"
+                disabled={disabled}
+                onClick={() => onSelectSede(item.sede)}
+                aria-label={`Elegir ${item.sede}, disponible`}
+                className={cn(
+                  'w-full flex items-center justify-between gap-2 px-3 py-2.5 text-left',
+                  'hover:bg-verde/10 focus-visible:bg-verde/10 transition-colors',
+                  'disabled:opacity-50 disabled:cursor-not-allowed',
+                )}
+              >
+                {contenido}
+              </button>
+            );
+          }
+
+          return (
+            <div
+              key={item.sede_id ?? i}
+              className="flex items-center justify-between gap-2 px-3 py-2.5"
+            >
+              {contenido}
+            </div>
+          );
+        })}
+      </div>
     </div>
-  </div>
-);
+  );
+};
 
 /** Tarjeta de reserva con confirmación humana (HITL) */
+/** Fecha local de hoy en YYYY-MM-DD, para el selector de recogida. */
+function hoyISO(): string {
+  const d = new Date();
+  const mes = String(d.getMonth() + 1).padStart(2, '0');
+  const dia = String(d.getDate()).padStart(2, '0');
+  return `${d.getFullYear()}-${mes}-${dia}`;
+}
+
 const ReservationCard: React.FC<{
   accion: NonNullable<AgentResponse['accion_pendiente']>;
-}> = ({ accion }) => {
+  conversationId?: string | null;
+  onConfirmed?: (mensaje: string) => void;
+}> = ({ accion, conversationId, onConfirmed }) => {
   const queryClient = useQueryClient();
   const [status, setStatus] = useState<'pending' | 'confirmed' | 'cancelled' | 'failed'>('pending');
   const [result, setResult] = useState<ReservationResponse | null>(null);
+  const [cuando, setCuando] = useState<'hoy' | 'fecha'>('hoy');
+  const [fecha, setFecha] = useState(hoyISO);
+  const [avisoAnticipado, setAvisoAnticipado] = useState<string | null>(null);
 
   const confirmMutation = useMutation({
-    mutationFn: () => confirmReservation(accion.pending_id),
+    mutationFn: (acepta: boolean) =>
+      confirmReservation(
+        accion.pending_id,
+        cuando === 'hoy' ? hoyISO() : fecha,
+        conversationId,
+        acepta,
+      ),
     onSuccess: (data) => {
       setResult(data);
-      setStatus(data.status === 'confirmada' ? 'confirmed' : 'failed');
+      if (data.status === 'confirmada') {
+        setStatus('confirmed');
+        onConfirmed?.(data.mensaje);
+        return;
+      }
+      if (data.status === 'requiere_aceptacion') {
+        setAvisoAnticipado(data.mensaje);
+        setStatus('pending');
+        return;
+      }
+      setStatus('failed');
       // Mi Estantería y Pasaporte deben reflejar la nueva reserva
       queryClient.invalidateQueries({ queryKey: ['shelf'] });
       queryClient.invalidateQueries({ queryKey: ['passport'] });
@@ -289,10 +394,7 @@ const ReservationCard: React.FC<{
         </p>
         {result.fecha_limite_recogida && (
           <>
-            <p className="text-xs text-ink-muted">
-              Tienes hasta el <strong>{formatDate(result.fecha_limite_recogida)}</strong> para
-              recogerlo. Sigue su estado en <strong>Mi Estantería</strong>.
-            </p>
+            <p className="text-xs text-ink-muted whitespace-pre-line">{result.mensaje}</p>
             <div>
               <p className="text-2xs font-mono text-ink-muted uppercase tracking-wider mb-1.5">
                 Recordatorio en tu calendario
@@ -302,7 +404,7 @@ const ReservationCard: React.FC<{
                   accion.libro_titulo,
                   accion.sede_nombre,
                   result.sede_direccion,
-                  result.fecha_limite_recogida,
+                  result.fecha_recogida ?? result.fecha_limite_recogida,
                 )}
                 filename={`recoger-${accion.libro_titulo.slice(0, 30)}`}
               />
@@ -343,20 +445,69 @@ const ReservationCard: React.FC<{
       <p className="text-sm text-ink mb-1">
         <strong className="font-semibold">{accion.libro_titulo}</strong>
       </p>
-      <p className="text-xs text-ink-muted mb-3">
-        en {accion.sede_nombre} · lo guardamos {accion.dias_recogida ?? 3} días para ti
-      </p>
+      <p className="text-xs text-ink-muted mb-3">en {accion.sede_nombre}</p>
+
+      <fieldset className="mb-3 space-y-2">
+        <legend className="text-2xs font-mono text-ink-muted uppercase tracking-wider mb-1">
+          ¿Cuándo lo recoges?
+        </legend>
+        <label className="flex items-center gap-2 text-sm text-ink cursor-pointer">
+          <input
+            type="radio"
+            name={`recogida-${accion.pending_id}`}
+            checked={cuando === 'hoy'}
+            onChange={() => {
+              setCuando('hoy');
+              setAvisoAnticipado(null);
+            }}
+          />
+          Hoy
+        </label>
+        <label className="flex items-center gap-2 text-sm text-ink cursor-pointer">
+          <input
+            type="radio"
+            name={`recogida-${accion.pending_id}`}
+            checked={cuando === 'fecha'}
+            onChange={() => {
+              setCuando('fecha');
+              setAvisoAnticipado(null);
+            }}
+          />
+          Otra fecha
+        </label>
+        {cuando === 'fecha' && (
+          <input
+            type="date"
+            value={fecha}
+            min={hoyISO()}
+            onChange={(e) => {
+              setFecha(e.target.value);
+              setAvisoAnticipado(null);
+            }}
+            className="w-full text-sm bg-paper border border-ink-light/30 rounded-lg px-2 py-1.5 text-ink"
+            aria-label="Fecha de recogida"
+          />
+        )}
+      </fieldset>
+
+      {avisoAnticipado && (
+        <p className="text-xs text-ink mb-3 whitespace-pre-line">{avisoAnticipado}</p>
+      )}
 
       <div className="flex gap-2">
         <button
-          onClick={() => confirmMutation.mutate()}
+          onClick={() => confirmMutation.mutate(Boolean(avisoAnticipado))}
           disabled={confirmMutation.isPending}
           className={cn(
             'flex-1 py-2 text-xs font-medium rounded-lg transition-colors',
             'bg-verde text-paper hover:bg-verde-dark disabled:opacity-50',
           )}
         >
-          {confirmMutation.isPending ? 'Confirmando...' : '✓ Confirmar reserva'}
+          {confirmMutation.isPending
+            ? 'Confirmando...'
+            : avisoAnticipado
+              ? 'Acepto devolver antes'
+              : '✓ Confirmar reserva'}
         </button>
         <button
           onClick={() => cancelMutation.mutate()}

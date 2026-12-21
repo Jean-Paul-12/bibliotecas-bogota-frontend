@@ -20,6 +20,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { MessageRenderer } from './MessageRenderer';
 import { useVoiceInput } from './useVoiceInput';
 import { ShelfPanel } from '@/features/shelf/ShelfPanel';
+import { ReturnNotice } from '@/features/shelf/ReturnNotice';
 import { PassportPanel } from '@/features/passport/PassportPanel';
 import { QuizPage } from '@/features/quiz/QuizPage';
 import {
@@ -534,6 +535,8 @@ export const ChatPage: React.FC = () => {
           </div>
         </header>
 
+        <ReturnNotice />
+
         {/* Contenido: mensajes — acotado para pantallas grandes */}
         <div className="flex-1 overflow-y-auto py-4">
         <div className="max-w-3xl mx-auto px-4 space-y-4">
@@ -574,6 +577,19 @@ export const ChatPage: React.FC = () => {
                     <MessageRenderer
                       payload={msg.payload}
                       onQuickAction={handleSend}
+                      actionsDisabled={sendMutation.isPending}
+                      conversationId={activeConversationId}
+                      onReservationConfirmed={(mensaje) => {
+                        setMessages((prev) => [
+                          ...prev,
+                          {
+                            id: generateId(),
+                            role: 'assistant',
+                            content: mensaje,
+                            timestamp: new Date(),
+                          },
+                        ]);
+                      }}
                       userLocation={userLocation}
                       onLocationShared={(loc) => {
                         setUserLocation(loc);
