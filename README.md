@@ -17,7 +17,7 @@ Interfaz web del asistente **Biblio** para la Red de Bibliotecas Públicas de Bo
 | **Reservas** | Confirmación con recogida hoy o en una fecha; aviso si esa fecha ya está reservada, o si hay que aceptar devolver antes |
 | **Mi Estantería** | Estado, fecha de recogida, fecha de devolución, reagendar, y simulación de recogida y devolución |
 | **Calendario** | Recordatorios de «Recoger» y «Devolver» en Google Calendar o archivo `.ics` (Apple / Outlook) |
-| **Avisos** | Al entrar, recuerda la fecha en que debes devolver cada libro |
+| **Avisos** | Icono de notificaciones con un punto cuando hay un aviso nuevo: reserva por recoger y préstamo por devolver |
 | **Pasaporte Lector** | Insignias obtenidas y pendientes, sedes visitadas |
 | **Test «¿Qué leo hoy?»** | 3 preguntas (ánimo, tiempo, tema) que se convierten en una consulta al agente (`/quiz`) |
 | **Reglamento** | Panel con las secciones completas del reglamento |

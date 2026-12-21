@@ -20,7 +20,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { MessageRenderer } from './MessageRenderer';
 import { useVoiceInput } from './useVoiceInput';
 import { ShelfPanel } from '@/features/shelf/ShelfPanel';
-import { ReturnNotice } from '@/features/shelf/ReturnNotice';
+import { NotificationCenter } from '@/features/notifications/NotificationCenter';
 import { PassportPanel } from '@/features/passport/PassportPanel';
 import { QuizPage } from '@/features/quiz/QuizPage';
 import {
@@ -520,6 +520,7 @@ export const ChatPage: React.FC = () => {
                 </svg>
               }
             />
+            <NotificationCenter />
             {/* Cerrar sesión (puerta) */}
             <HeaderIconButton
               label="Cerrar sesión"
@@ -534,8 +535,6 @@ export const ChatPage: React.FC = () => {
             />
           </div>
         </header>
-
-        <ReturnNotice />
 
         {/* Contenido: mensajes — acotado para pantallas grandes */}
         <div className="flex-1 overflow-y-auto py-4">
