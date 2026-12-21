@@ -48,7 +48,9 @@ export function getGeneroColor(genero: string): string {
  */
 export function formatDate(isoDate: string): string {
   try {
-    const date = new Date(isoDate);
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(isoDate)
+      ? new Date(`${isoDate}T12:00:00`)
+      : new Date(isoDate);
     return date.toLocaleDateString('es-CO', {
       day: 'numeric',
       month: 'long',

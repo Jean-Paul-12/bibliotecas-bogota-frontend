@@ -15,7 +15,7 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { getShelf, updateReservationStatus } from '@/lib/api';
+import { getShelf, rescheduleReservation, updateReservationStatus } from '@/lib/api';
 import { pickupReminder, returnReminder } from '@/lib/calendar';
 import { ReservaAccion, ReservaStatus, ShelfItem } from '@/lib/types';
 import { cn, formatDate } from '@/lib/utils';
@@ -211,8 +211,21 @@ const ShelfCard: React.FC<{ item: ShelfItem }> = ({ item }) => {
       {/* Línea de tiempo */}
       <ul className="mt-2.5 ml-3 space-y-0.5 text-2xs font-mono text-ink-soft">
         {item.fecha_reserva && <li>Reservado el {formatDate(item.fecha_reserva)}</li>}
-        {item.status === 'reservada' && item.fecha_limite && (
-          <li className="text-ink">Recoger antes del {formatDate(item.fecha_limite)}</li>
+        {item.status === 'reservada' && (item.fecha_recogida_programada || item.fecha_limite) && (
+          <li className="text-ink">
+            Recoger el {formatDate(item.fecha_recogida_programada ?? item.fecha_limite ?? '')}
+          </li>
+        )}
+        {item.status === 'reservada' && item.fecha_limite_devolucion && (
+          <li>Devolver a más tardar el {formatDate(item.fecha_limite_devolucion)}</li>
+        )}
+        {item.status === 'reservada' && item.fecha_limite_devolucion && (
+          <li className="pt-1">
+            <CalendarButtons
+              reminder={returnReminder(item.titulo, item.fecha_limite_devolucion)}
+              filename={`devolver-${item.titulo.slice(0, 30)}`}
+            />
+          </li>
         )}
         {item.fecha_recogida && <li>Recogido el {formatDate(item.fecha_recogida)}</li>}
         {item.status === 'en_prestamo' && item.fecha_limite_devolucion && (
@@ -246,12 +259,18 @@ const ShelfCard: React.FC<{ item: ShelfItem }> = ({ item }) => {
               Cancelar
             </button>
           </div>
-          {item.fecha_limite && (
+          {(item.fecha_recogida_programada || item.fecha_limite) && (
             <CalendarButtons
-              reminder={pickupReminder(item.titulo, item.sede_nombre, item.sede_direccion, item.fecha_limite)}
+              reminder={pickupReminder(
+                item.titulo,
+                item.sede_nombre,
+                item.sede_direccion,
+                item.fecha_recogida_programada ?? item.fecha_limite ?? '',
+              )}
               filename={`recoger-${item.titulo.slice(0, 30)}`}
             />
           )}
+          <ReagendarControl reservationId={item.reservation_id} fechaActual={item.fecha_recogida_programada} />
         </div>
       )}
 
@@ -275,6 +294,89 @@ const ShelfCard: React.FC<{ item: ShelfItem }> = ({ item }) => {
 
       {mutation.isError && (
         <p className="text-2xs text-terracota mt-2">No se pudo actualizar. Intenta de nuevo.</p>
+      )}
+    </div>
+  );
+};
+
+/** Cambia el día de recogida si la reserva todavía no se retiró. */
+const ReagendarControl: React.FC<{ reservationId: string; fechaActual: string | null }> = ({
+  reservationId,
+  fechaActual,
+}) => {
+  const queryClient = useQueryClient();
+  const [abierto, setAbierto] = useState(false);
+  const [fecha, setFecha] = useState(fechaActual ?? '');
+  const [aceptacion, setAceptacion] = useState<string | null>(null);
+  const mutation = useMutation({
+    mutationFn: (acepta: boolean) => rescheduleReservation(reservationId, fecha, acepta),
+    onSuccess: () => {
+      setAbierto(false);
+      setAceptacion(null);
+      queryClient.invalidateQueries({ queryKey: ['shelf'] });
+    },
+    onError: (error: { response?: { data?: { detail?: string | { codigo?: string; mensaje?: string } } } }) => {
+      const detail = error.response?.data?.detail;
+      if (detail && typeof detail === 'object' && detail.codigo === 'requiere_aceptacion') {
+        setAceptacion(detail.mensaje ?? null);
+      }
+    },
+  });
+
+  if (!abierto) {
+    return (
+      <button
+        type="button"
+        onClick={() => setAbierto(true)}
+        className="text-xs text-terracota hover:text-terracota-dark font-medium"
+      >
+        Reagendar recogida
+      </button>
+    );
+  }
+
+  const hoy = new Date();
+  const min = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}-${String(hoy.getDate()).padStart(2, '0')}`;
+
+  return (
+    <div className="space-y-1.5">
+      <input
+        type="date"
+        value={fecha}
+        min={min}
+        onChange={(e) => {
+          setFecha(e.target.value);
+          setAceptacion(null);
+        }}
+        className="w-full text-xs bg-paper border border-ink-light/30 rounded-lg px-2 py-1.5 text-ink"
+        aria-label="Nueva fecha de recogida"
+      />
+      {aceptacion && <p className="text-2xs text-ink">{aceptacion}</p>}
+      <div className="flex gap-2">
+        <button
+          type="button"
+          disabled={!fecha || mutation.isPending}
+          onClick={() => mutation.mutate(Boolean(aceptacion))}
+          className="flex-1 py-1.5 text-xs font-medium rounded-lg bg-ink text-paper disabled:opacity-50"
+        >
+          {mutation.isPending ? 'Guardando…' : aceptacion ? 'Acepto devolver antes' : 'Guardar fecha'}
+        </button>
+        <button
+          type="button"
+          onClick={() => setAbierto(false)}
+          className="px-3 py-1.5 text-xs rounded-lg border border-ink-light/30 text-ink-soft"
+        >
+          Cerrar
+        </button>
+      </div>
+      {mutation.isError && !aceptacion && (
+        <p className="text-2xs text-terracota">
+          {typeof (mutation.error as { response?: { data?: { detail?: unknown } } })?.response?.data
+            ?.detail === 'string'
+            ? ((mutation.error as { response?: { data?: { detail?: string } } }).response?.data
+                ?.detail ?? 'No se pudo reagendar.')
+            : 'No se pudo reagendar. Puede que esa fecha ya esté reservada.'}
+        </p>
       )}
     </div>
   );

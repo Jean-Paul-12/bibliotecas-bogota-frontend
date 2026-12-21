@@ -167,11 +167,15 @@ export interface SedePublic {
 
 export interface ReservationResponse {
   reservation_id: string | null;
-  status: 'confirmada' | 'cancelada' | 'expirada';
+  status: 'confirmada' | 'cancelada' | 'expirada' | 'conflicto' | 'requiere_aceptacion';
   libro_titulo: string;
   sede_nombre: string;
   sede_direccion?: string | null;
   fecha_limite_recogida: string | null;
+  /** Día elegido para recoger (YYYY-MM-DD). */
+  fecha_recogida?: string | null;
+  /** Último día para devolver (YYYY-MM-DD). */
+  fecha_devolucion_prevista?: string | null;
   mensaje: string;
 }
 
@@ -197,6 +201,8 @@ export interface ShelfItem {
   fecha_reserva: string | null;
   /** Fecha límite para recoger el libro en la sede */
   fecha_limite: string | null;
+  /** Día elegido para recoger (YYYY-MM-DD). */
+  fecha_recogida_programada: string | null;
   fecha_recogida: string | null;
   /** Fecha límite para devolver (15 días tras recoger) */
   fecha_limite_devolucion: string | null;

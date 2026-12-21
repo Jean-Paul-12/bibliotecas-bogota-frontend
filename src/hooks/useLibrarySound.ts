@@ -1,18 +1,13 @@
 /**
- * Sonidos de biblioteca sintetizados con Web Audio API (sin archivos).
+ * Sonido de teclado mientras el agente busca.
  *
- * Mientras el agente "busca" suenan, de forma suave y variada:
- * - Pasar una hoja (roce de papel)
- * - Hojear varias páginas seguidas (riffle)
- * - Un libro que se apoya en la mesa (golpe sordo)
- *
- * Todo es ruido filtrado con envolventes: sin tonos de oscilador,
- * para que suene a papel y no a "bip".
+ * Sintetizado con Web Audio: cada tecla es un clic corto de ruido filtrado,
+ * con ritmo irregular, pausas y alguna barra espaciadora, para que suene
+ * a alguien escribiendo y no a un pitido.
  */
 import { useRef, useCallback, useEffect } from 'react';
 
-/** Volumen maestro (0–1). Bajo a propósito para que sea agradable. */
-const MASTER = 0.55;
+const MASTER = 0.42;
 
 export function useLibrarySound(enabled: boolean = true) {
   const ctxRef = useRef<AudioContext | null>(null);
@@ -30,8 +25,7 @@ export function useLibrarySound(enabled: boolean = true) {
       ctxRef.current = ctx;
       masterRef.current = master;
 
-      // 2 s de ruido blanco reutilizable
-      const buf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+      const buf = ctx.createBuffer(1, ctx.sampleRate * 1, ctx.sampleRate);
       const data = buf.getChannelData(0);
       for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
       noiseRef.current = buf;
@@ -42,174 +36,88 @@ export function useLibrarySound(enabled: boolean = true) {
     return ctxRef.current;
   }, []);
 
-  /** Reproduce un trozo de ruido con filtro y envolvente. */
-  const noiseBurst = useCallback(
-    (opts: {
-      when: number;
-      dur: number;
-      peak: number;
-      attack?: number;
-      type: BiquadFilterType;
-      f0: number;
-      f1: number;
-      q?: number;
-    }) => {
+  /** Un golpe de tecla: clic agudo y corto, con un cuerpo grave muy breve. */
+  const playKey = useCallback(
+    (when: number, kind: 'letra' | 'espacio' | 'enter' = 'letra') => {
       const ctx = ctxRef.current;
       const master = masterRef.current;
       const buf = noiseRef.current;
       if (!ctx || !master || !buf) return;
 
+      const dur = kind === 'letra' ? 0.028 : 0.045;
       const src = ctx.createBufferSource();
       src.buffer = buf;
-      const offset = Math.random() * (buf.duration - opts.dur - 0.05);
+      const offset = Math.random() * (buf.duration - dur - 0.02);
 
       const filter = ctx.createBiquadFilter();
-      filter.type = opts.type;
-      filter.Q.value = opts.q ?? 0.8;
-      filter.frequency.setValueAtTime(opts.f0, opts.when);
-      filter.frequency.exponentialRampToValueAtTime(opts.f1, opts.when + opts.dur);
+      filter.type = 'bandpass';
+      filter.Q.value = 1.1;
+      const base = kind === 'espacio' ? 900 : kind === 'enter' ? 1400 : 2200 + Math.random() * 1800;
+      filter.frequency.setValueAtTime(base, when);
 
       const gain = ctx.createGain();
-      const attack = opts.attack ?? 0.03;
-      gain.gain.setValueAtTime(0.0001, opts.when);
-      gain.gain.exponentialRampToValueAtTime(opts.peak, opts.when + attack);
-      gain.gain.exponentialRampToValueAtTime(0.0001, opts.when + opts.dur);
+      const peak = kind === 'letra' ? 0.22 + Math.random() * 0.08 : 0.28;
+      gain.gain.setValueAtTime(0.0001, when);
+      gain.gain.exponentialRampToValueAtTime(peak, when + 0.003);
+      gain.gain.exponentialRampToValueAtTime(0.0001, when + dur);
 
       src.connect(filter);
       filter.connect(gain);
       gain.connect(master);
-      src.start(opts.when, offset, opts.dur + 0.05);
+      src.start(when, offset, dur + 0.01);
+
+      const osc = ctx.createOscillator();
+      const body = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(kind === 'espacio' ? 140 : 190 + Math.random() * 40, when);
+      body.gain.setValueAtTime(0.0001, when);
+      body.gain.exponentialRampToValueAtTime(kind === 'letra' ? 0.05 : 0.08, when + 0.002);
+      body.gain.exponentialRampToValueAtTime(0.0001, when + 0.04);
+      osc.connect(body);
+      body.connect(master);
+      osc.start(when);
+      osc.stop(when + 0.05);
     },
     [],
   );
 
-  /** Una hoja que se pasa: roce de papel que sube y baja de tono. */
-  const playPageTurn = useCallback(
-    (delay = 0, gainScale = 1) => {
-      if (!enabled) return;
-      try {
-        const ctx = getCtx();
-        const t = ctx.currentTime + delay;
-        const dur = 0.28 + Math.random() * 0.12;
-
-        // Roce principal (aire sobre el papel)
-        noiseBurst({
-          when: t,
-          dur,
-          peak: 0.22 * gainScale,
-          attack: dur * 0.35,
-          type: 'bandpass',
-          f0: 1800,
-          f1: 5200 + Math.random() * 1500,
-          q: 0.6,
-        });
-        // Crujido fino del papel al final
-        noiseBurst({
-          when: t + dur * 0.55,
-          dur: dur * 0.5,
-          peak: 0.1 * gainScale,
-          attack: 0.01,
-          type: 'highpass',
-          f0: 4500,
-          f1: 7000,
-          q: 0.4,
-        });
-      } catch {}
-    },
-    [enabled, getCtx, noiseBurst],
-  );
-
-  /** Hojear rápido varias páginas (riffle). */
-  const playRiffle = useCallback(() => {
-    if (!enabled) return;
-    const pages = 5 + Math.floor(Math.random() * 4);
-    for (let i = 0; i < pages; i++) {
-      const fade = 1 - i / (pages + 1);
-      try {
-        const ctx = getCtx();
-        const t = ctx.currentTime + i * (0.045 + Math.random() * 0.025);
-        noiseBurst({
-          when: t,
-          dur: 0.07,
-          peak: 0.16 * fade,
-          attack: 0.008,
-          type: 'bandpass',
-          f0: 3000 + Math.random() * 2500,
-          f1: 6500,
-          q: 0.9,
-        });
-      } catch {}
-    }
-  }, [enabled, getCtx, noiseBurst]);
-
-  /** Libro que se apoya sobre la mesa: golpe sordo y corto. */
-  const playBookThud = useCallback(() => {
+  /** Una ráfaga de escritura: varias teclas seguidas y, a veces, un espacio. */
+  const playBurst = useCallback(() => {
     if (!enabled) return;
     try {
       const ctx = getCtx();
-      const master = masterRef.current;
-      if (!master) return;
-      const t = ctx.currentTime;
-
-      noiseBurst({
-        when: t,
-        dur: 0.11,
-        peak: 0.3,
-        attack: 0.004,
-        type: 'lowpass',
-        f0: 420,
-        f1: 120,
-        q: 0.7,
-      });
-
-      const osc = ctx.createOscillator();
-      const g = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(95, t);
-      osc.frequency.exponentialRampToValueAtTime(48, t + 0.12);
-      g.gain.setValueAtTime(0.0001, t);
-      g.gain.exponentialRampToValueAtTime(0.28, t + 0.006);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
-      osc.connect(g);
-      g.connect(master);
-      osc.start(t);
-      osc.stop(t + 0.18);
+      const teclas = 4 + Math.floor(Math.random() * 6);
+      let t = ctx.currentTime;
+      for (let i = 0; i < teclas; i++) {
+        const kind = i === teclas - 1 && Math.random() < 0.35 ? 'espacio' : 'letra';
+        playKey(t, kind);
+        t += 0.09 + Math.random() * 0.08;
+      }
+      if (Math.random() < 0.25) playKey(t + 0.08, 'enter');
     } catch {}
-  }, [enabled, getCtx, noiseBurst]);
+  }, [enabled, getCtx, playKey]);
 
-  /** Bucle: ambiente de alguien hojeando libros. */
   const startThinking = useCallback(() => {
     if (!enabled || runningRef.current) return;
     runningRef.current = true;
-
-    // Arranca con un libro que se abre/apoya
-    playBookThud();
-    setTimeout(() => runningRef.current && playPageTurn(), 260);
+    playBurst();
 
     const tick = () => {
       if (!runningRef.current) return;
-      const r = Math.random();
-      if (r < 0.15) playRiffle();
-      else if (r < 0.22) playBookThud();
-      else playPageTurn();
-
-      // Pausas irregulares, como quien lee y vuelve a hojear
-      const next = 750 + Math.random() * 1100;
-      timerRef.current = setTimeout(tick, next);
+      playBurst();
+      // Pausas cortas, como quien escribe una frase y sigue
+      timerRef.current = setTimeout(tick, 560 + Math.random() * 640);
     };
-    timerRef.current = setTimeout(tick, 1100);
-  }, [enabled, playBookThud, playPageTurn, playRiffle]);
+    timerRef.current = setTimeout(tick, 720);
+  }, [enabled, playBurst]);
 
   const stopThinking = useCallback(() => {
-    const wasRunning = runningRef.current;
     runningRef.current = false;
     if (timerRef.current !== null) {
       clearTimeout(timerRef.current);
       timerRef.current = null;
     }
-    // Cierre suave: una última hoja
-    if (wasRunning && enabled) playPageTurn(0.05, 0.8);
-  }, [enabled, playPageTurn]);
+  }, []);
 
   useEffect(() => {
     return () => {

@@ -100,8 +100,30 @@ export async function getConversationMessages(conversationId: string): Promise<M
   return response.data;
 }
 
-export async function confirmReservation(pendingId: string): Promise<ReservationResponse> {
-  const response = await apiClient.post<ReservationResponse>(`/reservations/${pendingId}/confirm`);
+export async function confirmReservation(
+  pendingId: string,
+  fechaRecogida: string,
+  conversationId?: string | null,
+  aceptaDevolucionAnticipada = false,
+): Promise<ReservationResponse> {
+  const response = await apiClient.post<ReservationResponse>(`/reservations/${pendingId}/confirm`, {
+    fecha_recogida: fechaRecogida,
+    conversation_id: conversationId ?? undefined,
+    acepta_devolucion_anticipada: aceptaDevolucionAnticipada,
+  });
+  return response.data;
+}
+
+/** Cambia el día de recogida de una reserva que aún no se ha retirado. */
+export async function rescheduleReservation(
+  reservationId: string,
+  fechaRecogida: string,
+  aceptaDevolucionAnticipada = false,
+): Promise<ShelfItem> {
+  const response = await apiClient.post<ShelfItem>(`/reservations/${reservationId}/reagendar`, {
+    fecha_recogida: fechaRecogida,
+    acepta_devolucion_anticipada: aceptaDevolucionAnticipada,
+  });
   return response.data;
 }
 

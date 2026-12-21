@@ -92,8 +92,9 @@ export function downloadIcs(reminder: CalendarReminder, filename = 'recordatorio
 
 /** Lleva una fecha límite a las 9:00 a. m. (hora local) de ese mismo día. */
 function atNineAm(iso: string): string {
-  const d = new Date(iso);
-  d.setHours(9, 0, 0, 0);
+  // Una fecha sola (YYYY-MM-DD) se interpreta en hora local, no en UTC.
+  const d = /^\d{4}-\d{2}-\d{2}$/.test(iso) ? new Date(`${iso}T09:00:00`) : new Date(iso);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) d.setHours(9, 0, 0, 0);
   return d.toISOString();
 }
 

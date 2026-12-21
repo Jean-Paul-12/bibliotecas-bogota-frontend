@@ -13,9 +13,11 @@ Interfaz web del asistente **Biblio** para la Red de Bibliotecas Públicas de Bo
 | **Chat** | Historial de conversaciones (renombrar / eliminar), respuestas enriquecidas según la intención, chips de seguimiento, entrada por voz (Web Speech API, `es-CO`) |
 | **Fichas de libros** | Tarjetas que se voltean (clic o Enter/Espacio): portada con color por género; reverso con sinopsis y acciones (disponibilidad, reservar, parecidos) |
 | **Mapa de sedes** | react-leaflet con tiles Esri (calles / satélite), pines verde (hay ejemplar) y terracota (sin ejemplar), «Usar mi ubicación» y enlace a Google Maps |
-| **Reservas** | Tarjeta de confirmación (Human-in-the-Loop) con aviso si la propuesta venció |
-| **Mi Estantería** | Todas tus reservas con estado, fechas y días restantes; simulación de recogida y devolución; filtros por estado |
+| **Disponibilidad** | Cada sede con ejemplar libre es un botón: al tocarla se envía la elección al agente, sin escribir el nombre |
+| **Reservas** | Confirmación con recogida hoy o en una fecha; aviso si esa fecha ya está reservada, o si hay que aceptar devolver antes |
+| **Mi Estantería** | Estado, fecha de recogida, fecha de devolución, reagendar, y simulación de recogida y devolución |
 | **Calendario** | Recordatorios de «Recoger» y «Devolver» en Google Calendar o archivo `.ics` (Apple / Outlook) |
+| **Avisos** | Al entrar, recuerda la fecha en que debes devolver cada libro |
 | **Pasaporte Lector** | Insignias obtenidas y pendientes, sedes visitadas |
 | **Test «¿Qué leo hoy?»** | 3 preguntas (ánimo, tiempo, tema) que se convierten en una consulta al agente (`/quiz`) |
 | **Reglamento** | Panel con las secciones completas del reglamento |
