@@ -35,8 +35,6 @@ interface MessageRendererProps {
   onLocationShared?: (loc: { lat: number; lng: number }) => void;
   /** Conversación activa, para guardar el mensaje de confirmación de la reserva. */
   conversationId?: string | null;
-  /** El agente deja en el chat la confirmación, el reglamento y la fecha de devolución. */
-  onReservationConfirmed?: (mensaje: string) => void;
 }
 
 /**
@@ -49,13 +47,16 @@ export const MessageRenderer: React.FC<MessageRendererProps> = ({
   userLocation,
   onLocationShared,
   conversationId,
-  onReservationConfirmed,
 }) => {
   const sedesForCards = payload.sedes_mapa.filter((s) => s.nombre);
   const showSedesCards = sedesForCards.length > 0;
   const introText = sedeIntroText(payload.respuesta, showSedesCards);
   const sedeHighlight = payload.entidades?.sede ?? null;
   const librosVisibles = librosParaMostrar(payload);
+
+  if (esMensajeConfirmacion(payload.respuesta) && !payload.accion_pendiente) {
+    return <ConfirmacionReserva texto={payload.respuesta} />;
+  }
 
   return (
     <div className="space-y-4">
@@ -140,7 +141,6 @@ export const MessageRenderer: React.FC<MessageRendererProps> = ({
         <ReservationCard
           accion={payload.accion_pendiente}
           conversationId={conversationId}
-          onConfirmed={onReservationConfirmed}
         />
       )}
 
@@ -337,11 +337,23 @@ function hoyISO(): string {
   return `${d.getFullYear()}-${mes}-${dia}`;
 }
 
+/** El backend guarda este texto al confirmar; en el historial debe verse como la tarjeta verde. */
+function esMensajeConfirmacion(text: string): boolean {
+  const limpio = text.trim();
+  return limpio.startsWith('Tu reserva de') && limpio.includes('quedó confirmada');
+}
+
+const ConfirmacionReserva: React.FC<{ texto: string }> = ({ texto }) => (
+  <div className="bg-verde/10 border border-verde/30 rounded-xl p-4 space-y-3">
+    <p className="text-sm text-verde font-medium">✓ Reserva confirmada</p>
+    <p className="text-xs text-ink-muted whitespace-pre-line">{texto}</p>
+  </div>
+);
+
 const ReservationCard: React.FC<{
   accion: NonNullable<AgentResponse['accion_pendiente']>;
   conversationId?: string | null;
-  onConfirmed?: (mensaje: string) => void;
-}> = ({ accion, conversationId, onConfirmed }) => {
+}> = ({ accion, conversationId }) => {
   const queryClient = useQueryClient();
   const [status, setStatus] = useState<'pending' | 'confirmed' | 'cancelled' | 'failed'>('pending');
   const [result, setResult] = useState<ReservationResponse | null>(null);
@@ -361,7 +373,8 @@ const ReservationCard: React.FC<{
       setResult(data);
       if (data.status === 'confirmada') {
         setStatus('confirmed');
-        onConfirmed?.(data.mensaje);
+        queryClient.invalidateQueries({ queryKey: ['shelf'] });
+        queryClient.invalidateQueries({ queryKey: ['passport'] });
         return;
       }
       if (data.status === 'requiere_aceptacion') {
