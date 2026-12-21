@@ -579,17 +579,6 @@ export const ChatPage: React.FC = () => {
                       onQuickAction={handleSend}
                       actionsDisabled={sendMutation.isPending}
                       conversationId={activeConversationId}
-                      onReservationConfirmed={(mensaje) => {
-                        setMessages((prev) => [
-                          ...prev,
-                          {
-                            id: generateId(),
-                            role: 'assistant',
-                            content: mensaje,
-                            timestamp: new Date(),
-                          },
-                        ]);
-                      }}
                       userLocation={userLocation}
                       onLocationShared={(loc) => {
                         setUserLocation(loc);
